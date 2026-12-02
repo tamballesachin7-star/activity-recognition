@@ -58,13 +58,13 @@ def build_styles():
         spaceBefore=6, spaceAfter=16
     )
     s["ChapterLabel"] = ParagraphStyle(
-        "ChapterLabel", parent=base["Normal"], fontName="Helvetica-Bold",
-        fontSize=10.5, leading=14, alignment=TA_LEFT, textColor=BLUE,
-        spaceBefore=0, spaceAfter=2
+        "ChapterLabel", parent=base["Normal"], fontName="Times-Bold",
+        fontSize=13, leading=17, alignment=TA_LEFT, textColor=NAVY,
+        spaceBefore=0, spaceAfter=6
     )
     s["ChapterTitle"] = ParagraphStyle(
         "ChapterTitle", parent=base["Heading1"], fontName="Times-Bold",
-        fontSize=18, leading=24, alignment=TA_LEFT, textColor=NAVY,
+        fontSize=16.5, leading=22, alignment=TA_CENTER, textColor=NAVY,
         spaceBefore=0, spaceAfter=14
     )
     s["Heading2"] = ParagraphStyle(
@@ -167,22 +167,31 @@ class ReportDocTemplate(BaseDocTemplate):
     def _draw_main_page(self, canvas, doc):
         canvas.saveState()
         w, h = A4
-        # Top Header
-        canvas.setFont("Helvetica-Bold", 8.5)
-        canvas.setFillColor(MUTED)
-        canvas.drawString(doc.leftMargin, h - 0.62 * inch,
-                          "Spatiotemporal HAR using 3D-CNN & Grad-CAM")
-        canvas.drawRightString(w - doc.rightMargin, h - 0.62 * inch, "Dept. of AI & ML, GNDEC Bidar")
-        canvas.setStrokeColor(BORDER)
-        canvas.setLineWidth(0.7)
-        canvas.line(doc.leftMargin, h - 0.68 * inch, w - doc.rightMargin, h - 0.68 * inch)
+        bar_color = colors.HexColor("#475569")
 
-        # Bottom Footer
-        canvas.line(doc.leftMargin, 0.68 * inch, w - doc.rightMargin, 0.68 * inch)
-        canvas.setFont("Helvetica", 8.5)
-        canvas.drawString(doc.leftMargin, 0.50 * inch, "Major Project Report (2026-27)")
-        canvas.setFont("Helvetica-Bold", 9)
+        # Top Header (uppercase project title + thick horizontal border rule)
+        canvas.setFont("Times-Bold", 7.6)
         canvas.setFillColor(NAVY)
+        canvas.drawString(
+            doc.leftMargin,
+            h - 0.58 * inch,
+            "SPATIOTEMPORAL EXPLAINABLE HUMAN ACTIVITY RECOGNITION USING 3D-CNN AND GRAD-CAM"
+        )
+        canvas.setStrokeColor(bar_color)
+        canvas.setLineWidth(2.5)
+        canvas.line(doc.leftMargin, h - 0.67 * inch, w - doc.rightMargin, h - 0.67 * inch)
+
+        # Bottom Footer (thick horizontal border rule + dept left + page right)
+        canvas.setStrokeColor(bar_color)
+        canvas.setLineWidth(2.5)
+        canvas.line(doc.leftMargin, 0.68 * inch, w - doc.rightMargin, 0.68 * inch)
+
+        canvas.setFont("Times-Bold", 8.5)
+        canvas.setFillColor(NAVY)
+        canvas.drawString(doc.leftMargin, 0.50 * inch, "DEPARTMENT OF AIML, GNDEC, BIDAR")
+
+        canvas.setFont("Times-Roman", 8.5)
+        canvas.setFillColor(MUTED)
         canvas.drawRightString(w - doc.rightMargin, 0.50 * inch, f"Page {doc.page}")
         canvas.restoreState()
 
@@ -228,7 +237,7 @@ def make_table(data, col_widths, styles, repeat_rows=1):
 
 def add_chapter_heading(story, num_str, title_str, styles):
     story.append(PageBreak())
-    story.append(Paragraph(f"CHAPTER {num_str}", styles["ChapterLabel"]))
+    story.append(Paragraph(f"Chapter {num_str}", styles["ChapterLabel"]))
     story.append(Paragraph(f"{num_str}. {title_str}", styles["ChapterTitle"]))
 
 
