@@ -167,31 +167,33 @@ class ReportDocTemplate(BaseDocTemplate):
     def _draw_main_page(self, canvas, doc):
         canvas.saveState()
         w, h = A4
-        bar_color = colors.HexColor("#475569")
+        bar_brown = colors.HexColor("#6B4226")
+        text_brown = colors.HexColor("#4A2C18")
+        muted_brown = colors.HexColor("#7D5A44")
 
-        # Top Header (uppercase project title + thick horizontal border rule)
+        # Top Header (uppercase project title + thick brown horizontal border rule)
         canvas.setFont("Times-Bold", 7.6)
-        canvas.setFillColor(NAVY)
+        canvas.setFillColor(text_brown)
         canvas.drawString(
             doc.leftMargin,
             h - 0.58 * inch,
             "SPATIOTEMPORAL EXPLAINABLE HUMAN ACTIVITY RECOGNITION USING 3D-CNN AND GRAD-CAM"
         )
-        canvas.setStrokeColor(bar_color)
+        canvas.setStrokeColor(bar_brown)
         canvas.setLineWidth(2.5)
         canvas.line(doc.leftMargin, h - 0.67 * inch, w - doc.rightMargin, h - 0.67 * inch)
 
-        # Bottom Footer (thick horizontal border rule + dept left + page right)
-        canvas.setStrokeColor(bar_color)
+        # Bottom Footer (thick brown horizontal border rule + dept left + page right)
+        canvas.setStrokeColor(bar_brown)
         canvas.setLineWidth(2.5)
         canvas.line(doc.leftMargin, 0.68 * inch, w - doc.rightMargin, 0.68 * inch)
 
         canvas.setFont("Times-Bold", 8.5)
-        canvas.setFillColor(NAVY)
+        canvas.setFillColor(text_brown)
         canvas.drawString(doc.leftMargin, 0.50 * inch, "DEPARTMENT OF AIML, GNDEC, BIDAR")
 
         canvas.setFont("Times-Roman", 8.5)
-        canvas.setFillColor(MUTED)
+        canvas.setFillColor(muted_brown)
         canvas.drawRightString(w - doc.rightMargin, 0.50 * inch, f"Page {doc.page}")
         canvas.restoreState()
 
