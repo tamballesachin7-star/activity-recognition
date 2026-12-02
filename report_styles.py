@@ -148,20 +148,23 @@ class ReportDocTemplate(BaseDocTemplate):
     def _draw_cover_border(self, canvas, doc):
         canvas.saveState()
         w, h = A4
-        canvas.setStrokeColor(NAVY)
+        canvas.setStrokeColor(colors.black)
         canvas.setLineWidth(2.0)
-        canvas.rect(0.55 * inch, 0.55 * inch, w - 1.1 * inch, h - 1.1 * inch)
-        canvas.setStrokeColor(BLUE)
+        canvas.rect(0.52 * inch, 0.52 * inch, w - 1.04 * inch, h - 1.04 * inch)
+        canvas.setStrokeColor(colors.black)
         canvas.setLineWidth(0.8)
-        canvas.rect(0.62 * inch, 0.62 * inch, w - 1.24 * inch, h - 1.24 * inch)
+        canvas.rect(0.59 * inch, 0.59 * inch, w - 1.18 * inch, h - 1.18 * inch)
         canvas.restoreState()
 
     def _draw_front_page(self, canvas, doc):
         canvas.saveState()
         w, h = A4
+        canvas.setStrokeColor(colors.black)
+        canvas.setLineWidth(1.5)
+        canvas.rect(0.52 * inch, 0.52 * inch, w - 1.04 * inch, h - 1.04 * inch)
         canvas.setFont("Times-Roman", 9.5)
-        canvas.setFillColor(MUTED)
-        canvas.drawCentredString(w / 2.0, 0.55 * inch, f"Page {doc.page}")
+        canvas.setFillColor(SLATE)
+        canvas.drawCentredString(w / 2.0, 0.64 * inch, f"Page {doc.page}")
         canvas.restoreState()
 
     def _draw_main_page(self, canvas, doc):
