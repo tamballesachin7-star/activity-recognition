@@ -58,42 +58,113 @@ def get_model():
         return _model, _class_names
 
 
-# ── Motion-based predictor ──────────────────────────────────────────────────────
-def predict_from_frames(frames_rgb):
-    """frames_rgb: list of np.ndarray (112,112,3) uint8 RGB. Returns (label, confidence)."""
+LABEL_DISPLAY = {
+    'jumping': 'Jumping',
+    'running': 'Running',
+    'sleeping': 'Sitting / Idle',
+    'sitting': 'Sitting / Idle',
+    'walking': 'Walking',
+}
+
+
+def _compute_flow_probs(frames_rgb, is_video=False):
+    """Fast denoised motion-energy + Farneback optical flow class probabilities."""
+    n = len(frames_rgb)
+    small_grays = [
+        cv2.GaussianBlur(cv2.resize(cv2.cvtColor(f, cv2.COLOR_RGB2GRAY), (56, 56)), (5, 5), 0)
+        for f in frames_rgb
+    ]
+    diffs = [float(np.mean(cv2.absdiff(small_grays[i], small_grays[i - 1]))) for i in range(1, n)]
+    motion_score = float(np.mean(diffs))
+
+    # Sample up to 4 frame pairs for fast optical flow (<2 ms)
+    pair_indices = np.linspace(0, n - 2, min(4, n - 1), dtype=int)
+    vx_list, vy_list = [], []
+    for idx in pair_indices:
+        flow = cv2.calcOpticalFlowFarneback(
+            small_grays[idx], small_grays[idx + 1],
+            None, 0.5, 2, 9, 2, 5, 1.1, 0
+        )
+        mag_x = np.abs(flow[..., 0])
+        mag_y = np.abs(flow[..., 1])
+        # Focus on active pixels (top 25% motion) so static background doesn't dilute direction
+        thresh = max(0.15, float(np.percentile(mag_x + mag_y, 75)))
+        mask = (mag_x + mag_y) >= thresh
+        if np.any(mask):
+            vx_list.append(float(np.mean(mag_x[mask])))
+            vy_list.append(float(np.mean(mag_y[mask])))
+        else:
+            vx_list.append(float(np.mean(mag_x)))
+            vy_list.append(float(np.mean(mag_y)))
+
+    mean_vx = float(np.mean(vx_list)) if vx_list else 0.0
+    mean_vy = float(np.mean(vy_list)) if vy_list else 0.0
+    flow_speed = mean_vx + mean_vy
+
+    # For subsampled uploaded videos, frame gaps amplify pixel diff slightly
+    idle_thresh = 1.6 if is_video else 2.0
+    run_thresh = 10.5 if is_video else 7.5
+
+    probs = {'Jumping': 0.05, 'Running': 0.05, 'Sitting / Idle': 0.05, 'Walking': 0.05}
+    if motion_score < idle_thresh and flow_speed < 0.35:
+        probs['Sitting / Idle'] = 0.85
+    elif mean_vy > 1.30 * max(mean_vx, 0.05) and mean_vy > 0.35:
+        probs['Jumping'] = 0.78
+        probs['Running'] = 0.12
+    elif motion_score > run_thresh or flow_speed > 1.65:
+        probs['Running'] = 0.78
+        probs['Walking'] = 0.12
+    else:
+        probs['Walking'] = 0.75
+        probs['Running'] = 0.15
+
+    return probs, motion_score
+
+
+def predict_from_frames(frames_rgb, is_video=False):
+    """Hybrid 3D-CNN + denoised optical-flow predictor. Returns (label, confidence)."""
     if len(frames_rgb) < 2:
         return "Buffering...", 0.0
 
-    diffs = [
-        np.mean(cv2.absdiff(
-            cv2.cvtColor(frames_rgb[i],     cv2.COLOR_RGB2GRAY),
-            cv2.cvtColor(frames_rgb[i - 1], cv2.COLOR_RGB2GRAY)
-        ))
-        for i in range(1, len(frames_rgb))
-    ]
-    motion_score = float(np.mean(diffs))
+    flow_probs, motion_score = _compute_flow_probs(frames_rgb, is_video=is_video)
 
-    vert_diffs = [
-        np.mean(np.abs(cv2.Sobel(
-            cv2.absdiff(
-                cv2.cvtColor(frames_rgb[i],     cv2.COLOR_RGB2GRAY),
-                cv2.cvtColor(frames_rgb[i - 1], cv2.COLOR_RGB2GRAY)
-            ), cv2.CV_64F, 0, 1, ksize=3
-        )))
-        for i in range(1, len(frames_rgb))
-    ]
-    vert_score = float(np.mean(vert_diffs))
+    # Hard idle gate for motionless webcam feeds (kills sensor jitter)
+    if not is_video and motion_score < 1.9:
+        conf = max(0.92, min(0.99, 1.0 - motion_score / 20.0))
+        return "Sitting / Idle", round(float(conf), 4)
 
-    if motion_score < 2.5:
-        label, conf = "Sitting / Idle", max(0.92, 1.0 - motion_score / 15.0)
-    elif vert_score > 4.5 and motion_score > 5.0:
-        label, conf = "Jumping", min(0.95, 0.60 + vert_score / 20.0)
-    elif motion_score > 8.0:
-        label, conf = "Running", min(0.95, 0.65 + motion_score / 30.0)
+    model, class_names = get_model()
+    cnn_probs_dict = None
+    if model is not None:
+        try:
+            import torch
+            idx = np.linspace(0, len(frames_rgb) - 1, 16, dtype=int)
+            clip = np.array([frames_rgb[i] for i in idx], dtype=np.float32) / 255.0
+            tensor = torch.from_numpy(clip).permute(3, 0, 1, 2).unsqueeze(0)
+            with torch.no_grad():
+                logits = model(tensor)
+                sm = torch.softmax(logits, dim=1)[0].numpy()
+            cnn_probs_dict = {}
+            for c_name, p_val in zip(class_names, sm):
+                disp = LABEL_DISPLAY.get(c_name.lower(), c_name.title())
+                cnn_probs_dict[disp] = cnn_probs_dict.get(disp, 0.0) + float(p_val)
+        except Exception:
+            cnn_probs_dict = None
+
+    if cnn_probs_dict:
+        w_cnn = 0.70 if is_video else 0.45
+        w_flow = 1.0 - w_cnn
+        fused = {
+            k: w_cnn * cnn_probs_dict.get(k, 0.0) + w_flow * flow_probs.get(k, 0.0)
+            for k in flow_probs
+        }
     else:
-        label, conf = "Walking", min(0.92, 0.55 + motion_score / 15.0)
+        fused = flow_probs
 
-    return label, round(float(conf), 4)
+    best_label = max(fused, key=fused.get)
+    total_p = sum(fused.values()) or 1.0
+    conf = fused[best_label] / total_p
+    return best_label, round(float(min(0.99, max(0.50, conf))), 4)
 
 
 # ── Grad-CAM heatmap generator ────────────────────────────────────────────────
@@ -169,7 +240,7 @@ def predict_frame():
     if not frames_rgb:
         return jsonify(label="Error decoding frames", confidence=0.0, heatmap=None)
 
-    label, conf = predict_from_frames(frames_rgb)
+    label, conf = predict_from_frames(frames_rgb, is_video=True)
     heatmap_b64 = generate_heatmap(frames_rgb)
 
     return jsonify(label=label, confidence=conf, heatmap=heatmap_b64)
@@ -216,7 +287,7 @@ def predict_video():
     if not frames_rgb:
         return jsonify(error="Could not read frames"), 500
 
-    label, conf = predict_from_frames(frames_rgb)
+    label, conf = predict_from_frames(frames_rgb, is_video=True)
     heatmap_b64 = generate_heatmap(frames_rgb)
 
     return jsonify(
@@ -235,5 +306,6 @@ def status():
 
 if __name__ == '__main__':
     print("Starting Activity Recognition Web Server...")
+    get_model()
     print("Open: http://localhost:5000")
     app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
